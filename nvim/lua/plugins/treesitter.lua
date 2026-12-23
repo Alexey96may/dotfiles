@@ -9,7 +9,7 @@ return {
         configs.setup({
           ensure_installed = {
             "javascript", "typescript", "tsx", "vue", "php",
-            "html", "css", "json", "lua",
+            "html", "css", "json", "lua", "c", "cpp", "bash", "sql", "markdown", "blade"
           },
           highlight = { enable = true, additional_vim_regex_highlighting = false },
           indent = { enable = true },

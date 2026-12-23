@@ -19,26 +19,28 @@ return {
     end,
   },
   {
-    "folke/which-key.nvim",
-    event = "VeryLazy",
-    dependencies = { "echasnovski/mini.icons" },
-    opts = {
-      delay = 300,
-      icons = { mappings = true },
-      spec = {
-        { "g", group = "goto / lsp" },
-        { "<leader>d", group = "diagnostics" },
-        { "<leader>g", group = "git" },
+      "folke/which-key.nvim",
+      event = "VeryLazy",
+      dependencies = { "echasnovski/mini.icons" },
+      opts = {
+        delay = 300,
+        icons = { mappings = true },
+        spec = {
+          { "g", group = "goto / lsp" },
+          { "<leader>d", group = "debug / diagnostics" },
+          { "<leader>g", group = "git" },
+          { "<leader>t", group = "tests / translate" },
+          { "<leader>tw", group = "test watch / translate" },
+        },
+      },
+      keys = {
+        {
+          "<leader>?",
+          function() require("which-key").show({ global = false }) end,
+          desc = "Buffer Local Keymaps (which-key)",
+        },
       },
     },
-    keys = {
-      {
-        "<leader>?",
-        function() require("which-key").show({ global = false }) end,
-        desc = "Buffer Local Keymaps (which-key)",
-      },
-    },
-  },
   {
     "nvim-lualine/lualine.nvim",
     event = "VeryLazy",

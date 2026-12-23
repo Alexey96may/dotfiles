@@ -100,6 +100,15 @@ return {
         root_markers = { "artisan", "composer.json", ".git" },
         settings = {
           intelephense = {
+            stubs = {
+              "apache", "bcmath", "bz2", "calendar", "Core", "curl", "date", "dom",
+              "exif", "fileinfo", "filter", "gd", "gettext", "hash", "iconv", "intl",
+              "json", "libxml", "mbstring", "mysqli", "openssl", "pcre", "PDO",
+              "pdo_mysql", "pdo_sqlite", "Phar", "readline", "Reflection", "session",
+              "SimpleXML", "sodium", "SPL", "sqlite3", "standard", "tokenizer", "xml",
+              "xmlreader", "xmlwriter", "zip", "zlib",
+              "wordpress", "woocommerce",
+            },
             environment = { phpVersion = "8.4" },
             files = {
               maxSize = 5000000,
@@ -114,6 +123,12 @@ return {
         },
       })
       vim.lsp.enable("intelephense")
+
+      vim.lsp.config("clangd", {
+        capabilities = capabilities,
+        cmd = { "clangd", "--background-index", "--clang-tidy" },
+      })
+      vim.lsp.enable("clangd")
     end,
   },
 }
