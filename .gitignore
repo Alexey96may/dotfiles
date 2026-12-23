@@ -1,0 +1,122 @@
+# =====================================================================
+# 1. Секреты, ключи, токены и локальные overrides
+# =====================================================================
+.env
+.env.*
+!.env.example
+*.local
+*.local.*
+*.secret
+*.secrets
+*credentials*
+*password*
+*token*
+*.pem
+*.key
+*.crt
+*.p12
+*.pfx
+id_rsa*
+id_ed25519*
+known_hosts
+authorized_keys
+config.local.fish
+aliases.local.sh
+gitconfig.local
+wp-config.php
+!wp-config-sample.php
+
+# =====================================================================
+# 2. ОС, Termux и Android-артефакты
+# =====================================================================
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+*.swn
+*~
+*.bak
+*.orig
+*.rej
+termux-url-opener
+termux-file-editor
+*.log
+logs/
+tmp/
+temp/
+*.tmp
+*.sock
+*.pid
+
+# =====================================================================
+# 3. Neovim (кэши, shada, lazy-lock если не хочешь фиксировать, undo)
+# =====================================================================
+nvim/lazy-lock.json
+nvim/plugin/packer_compiled.lua
+.netrwhist
+shada/
+undo/
+swap/
+view/
+spell/*.add
+spell/*.spl
+.cache/
+nvim/.cache/
+
+# =====================================================================
+# 4. MariaDB / MySQL / SQLite (данные, сокеты, дампы, бинлоги)
+# =====================================================================
+var/lib/mysql/
+var/run/mysqld/
+mysql/
+*.sock
+*.pid
+*.ibd
+*.frm
+*.MYD
+*.MYI
+*.MAD
+*.MAI
+*.MRG
+*.TRG
+*.TRN
+*.opt
+*.db
+*.sqlite
+*.sqlite3
+*.sqlite-journal
+*.sqlite-wal
+*.sqlite-shm
+*.sql
+*.sql.gz
+*.dump
+
+# =====================================================================
+# 5. Сборки, зависимости, C/C++/Clangd и локальные лабы
+# =====================================================================
+node_modules/
+vendor/
+build/
+dist/
+out/
+.cache/clangd/
+compile_commands.json
+*.o
+*.obj
+*.a
+*.so
+*.dylib
+*.exe
+*.out
+*.dSYM/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+
+# =====================================================================
+# 6. Инструменты обхода DPI / прокси
+# =====================================================================
+goodbyedpi/
+zapret/
+
