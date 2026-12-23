@@ -13,11 +13,15 @@ local function get_vue_plugin_path()
   return nil
 end
 
-local function find_local_tsserver()
+local function find_tsserver()
   local root = vim.fs.root(0, { "tsconfig.json", "jsconfig.json", "package.json", ".git" }) or vim.fn.getcwd()
+  local prefix = vim.env.PREFIX or "/data/data/com.termux/files/usr"
   local candidates = {
     root .. "/node_modules/typescript/lib/tsserver.js",
     root .. "/../node_modules/typescript/lib/tsserver.js",
+    prefix .. "/lib/node_modules/typescript/lib/tsserver.js",
+    "/usr/lib/node_modules/typescript/lib/tsserver.js",
+    "/usr/local/lib/node_modules/typescript/lib/tsserver.js",
   }
   for _, path in ipairs(candidates) do
     if vim.fn.filereadable(path) == 1 then
@@ -93,9 +97,9 @@ return {
       end
 
       local ts_init_options = { plugins = ts_plugins }
-      local local_tsserver = find_local_tsserver()
-      if local_tsserver then
-        ts_init_options.tsserver = { path = local_tsserver }
+      local tsserver_path = find_tsserver()
+      if tsserver_path then
+        ts_init_options.tsserver = { path = tsserver_path }
       end
 
       vim.lsp.config("ts_ls", {
