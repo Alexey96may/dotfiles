@@ -1,7 +1,7 @@
 vim.keymap.set("v", "J", ":m '>+1<CR>gv=gv", { desc = "Move selection down" })
 vim.keymap.set("v", "K", ":m '<-2<CR>gv=gv", { desc = "Move selection up" })
 
-vim.keymap.set("n", "<leader>tw", function()
+vim.keymap.set("n", "<leader>zw", function()
   local word = vim.fn.expand("<cword>")
   if word == "" then return end
   local out = vim.fn.system({ "trans", "-b", ":ru", word })
@@ -12,7 +12,7 @@ vim.keymap.set("n", "<leader>tw", function()
   vim.notify(word .. " -> " .. vim.trim(out), vim.log.levels.INFO)
 end, { desc = "Translate word auto->ru" })
 
-vim.keymap.set("n", "<leader>tl", function()
+vim.keymap.set("n", "<leader>zl", function()
   local word = vim.fn.expand("<cword>")
   if word == "" then return end
   vim.ui.input({ prompt = "Pair (e.g. es:ru, el:ru, fr:en): ", default = "es:ru" }, function(pair)
@@ -21,7 +21,7 @@ vim.keymap.set("n", "<leader>tl", function()
   end)
 end, { desc = "Translate word with custom pair" })
 
-vim.keymap.set("n", "<leader>tW", function()
+vim.keymap.set("n", "<leader>zW", function()
   local word = vim.fn.expand("<cword>")
   if word == "" then return end
   vim.cmd("botright split | terminal trans en:ru " .. vim.fn.shellescape(word))

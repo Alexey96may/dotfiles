@@ -13,6 +13,20 @@ local function get_vue_plugin_path()
   return nil
 end
 
+local function find_local_tsserver()
+  local root = vim.fs.root(0, { "tsconfig.json", "jsconfig.json", "package.json", ".git" }) or vim.fn.getcwd()
+  local candidates = {
+    root .. "/node_modules/typescript/lib/tsserver.js",
+    root .. "/../node_modules/typescript/lib/tsserver.js",
+  }
+  for _, path in ipairs(candidates) do
+    if vim.fn.filereadable(path) == 1 then
+      return path
+    end
+  end
+  return nil
+end
+
 local function scroll_float(delta)
   return function()
     local cur = vim.api.nvim_get_current_win()
@@ -78,15 +92,16 @@ return {
         })
       end
 
+      local ts_init_options = { plugins = ts_plugins }
+      local local_tsserver = find_local_tsserver()
+      if local_tsserver then
+        ts_init_options.tsserver = { path = local_tsserver }
+      end
+
       vim.lsp.config("ts_ls", {
         capabilities = capabilities,
         filetypes = { "typescript", "javascript", "javascriptreact", "typescriptreact", "vue" },
-        init_options = {
-          tsserver = {
-            path = "/data/data/com.termux/files/home/lab/ts-lab/node_modules/typescript/lib/tsserver.js",
-          },
-          plugins = ts_plugins,
-        },
+        init_options = ts_init_options,
       })
       vim.lsp.enable("ts_ls")
 
@@ -109,7 +124,7 @@ return {
               "xmlreader", "xmlwriter", "zip", "zlib",
               "wordpress", "woocommerce",
             },
-            environment = { phpVersion = "8.4" },
+            environment = { phpVersion = "8.5" },
             files = {
               maxSize = 5000000,
               exclude = {

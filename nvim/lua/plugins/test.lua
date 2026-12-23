@@ -61,9 +61,6 @@ return {
         adapters = {
           require("neotest-pest")({
             pest_cmd = function()
-              if php_bin ~= "" then
-                return { php_bin, "vendor/bin/pest" }
-              end
               return "vendor/bin/pest"
             end,
           }),

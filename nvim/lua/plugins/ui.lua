@@ -29,8 +29,9 @@ return {
           { "g", group = "goto / lsp" },
           { "<leader>d", group = "debug / diagnostics" },
           { "<leader>g", group = "git" },
-          { "<leader>t", group = "tests / translate" },
-          { "<leader>tw", group = "test watch / translate" },
+          { "<leader>t", group = "tests" },
+          { "<leader>tw", group = "test watch" },
+          { "<leader>z", group = "translate" },
         },
       },
       keys = {
