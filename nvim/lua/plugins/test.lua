@@ -72,6 +72,41 @@ return {
           }),
         },
       })
+
+      for _, adapter in ipairs(require("neotest.config").adapters) do
+        if adapter.name == "neotest-vitest" then
+          local orig_is_test = adapter.is_test_file
+          adapter.is_test_file = function(file_path)
+            local ok, res = pcall(orig_is_test, file_path)
+            if ok and res then
+              return true
+            end
+            if type(file_path) ~= "string" or not file_path:match("%.(test|spec)%.[jt]sx?$") then
+              return false
+            end
+            local root = vim.fs.root(file_path, { "package.json", "vitest.config.ts", "vitest.config.js", ".git" })
+            if not root then
+              return false
+            end
+            if vim.fn.isdirectory(root .. "/node_modules/vitest") == 1 then
+              return true
+            end
+            local pkg_path = root .. "/package.json"
+            if vim.fn.filereadable(pkg_path) == 1 then
+              local lines = vim.fn.readfile(pkg_path)
+              local dok, pkg = pcall(vim.json.decode, table.concat(lines, "\n"))
+              if dok and type(pkg) == "table" then
+                for _, section in ipairs({ "dependencies", "devDependencies" }) do
+                  if type(pkg[section]) == "table" and pkg[section].vitest then
+                    return true
+                  end
+                end
+              end
+            end
+            return false
+          end
+        end
+      end
     end,
   },
 }
