@@ -31,7 +31,72 @@ return {
     },
     config = function()
       local neotest = require("neotest")
-      local php_bin = vim.fn.exepath("php")
+
+      local function is_vitest_file(file_path)
+        if type(file_path) ~= "string" or file_path:find("node_modules", 1, true) then
+          return false
+        end
+        local matched = false
+        for _, suffix in ipairs({
+          ".test.ts",
+          ".spec.ts",
+          ".test.tsx",
+          ".spec.tsx",
+          ".test.js",
+          ".spec.js",
+          ".test.jsx",
+          ".spec.jsx",
+        }) do
+          if vim.endswith(file_path, suffix) then
+            matched = true
+            break
+          end
+        end
+        if not matched then
+          return false
+        end
+        local root = vim.fs.root(file_path, {
+          "vitest.config.ts",
+          "vitest.config.mts",
+          "vitest.config.js",
+          "vitest.config.mjs",
+          "package.json",
+          ".git",
+        })
+        if not root then
+          return false
+        end
+        if vim.fn.isdirectory(root .. "/node_modules/vitest") == 1 then
+          return true
+        end
+        local pkg_path = root .. "/package.json"
+        if vim.fn.filereadable(pkg_path) == 1 then
+          local ok, pkg = pcall(vim.json.decode, table.concat(vim.fn.readfile(pkg_path), "\n"))
+          if ok and type(pkg) == "table" then
+            for _, section in ipairs({ "dependencies", "devDependencies" }) do
+              local deps = pkg[section]
+              if type(deps) == "table" and (deps.vitest or deps["@vitest/ui"] or deps["@vitest/coverage-v8"]) then
+                return true
+              end
+            end
+          end
+        end
+        return false
+      end
+
+      local pest_adapter = require("neotest-pest")({
+        pest_cmd = function()
+          return "vendor/bin/pest"
+        end,
+      })
+
+      local vitest_adapter = require("neotest-vitest")({
+        filter_dir = function(name)
+          return name ~= "node_modules"
+        end,
+        vitestCommand = "npx vitest",
+      })
+      vitest_adapter.is_test_file = is_vitest_file
 
       neotest.setup({
         watch = {
@@ -59,54 +124,11 @@ return {
           },
         },
         adapters = {
-          require("neotest-pest")({
-            pest_cmd = function()
-              return "vendor/bin/pest"
-            end,
-          }),
-          require("neotest-vitest")({
-            filter_dir = function(name)
-              return name ~= "node_modules"
-            end,
-            vitestCommand = "npx vitest",
-          }),
+          pest_adapter,
+          vitest_adapter,
         },
       })
-
-      for _, adapter in ipairs(require("neotest.config").adapters) do
-        if adapter.name == "neotest-vitest" then
-          local orig_is_test = adapter.is_test_file
-          adapter.is_test_file = function(file_path)
-            local ok, res = pcall(orig_is_test, file_path)
-            if ok and res then
-              return true
-            end
-            if type(file_path) ~= "string" or not file_path:match("%.(test|spec)%.[jt]sx?$") then
-              return false
-            end
-            local root = vim.fs.root(file_path, { "package.json", "vitest.config.ts", "vitest.config.js", ".git" })
-            if not root then
-              return false
-            end
-            if vim.fn.isdirectory(root .. "/node_modules/vitest") == 1 then
-              return true
-            end
-            local pkg_path = root .. "/package.json"
-            if vim.fn.filereadable(pkg_path) == 1 then
-              local lines = vim.fn.readfile(pkg_path)
-              local dok, pkg = pcall(vim.json.decode, table.concat(lines, "\n"))
-              if dok and type(pkg) == "table" then
-                for _, section in ipairs({ "dependencies", "devDependencies" }) do
-                  if type(pkg[section]) == "table" and pkg[section].vitest then
-                    return true
-                  end
-                end
-              end
-            end
-            return false
-          end
-        end
-      end
     end,
   },
 }
+
