@@ -80,7 +80,7 @@ return {
 
           local client = vim.lsp.get_client_by_id(ev.data.client_id)
           if client and client.name == "tailwindcss" and vim.lsp.document_color then
-            vim.lsp.document_color.enable(true, ev.buf, { style = "virtual" })
+            pcall(vim.lsp.document_color.enable, true, { bufnr = ev.buf, client_id = client.id }, { style = "virtual" })
           end
         end,
       })
@@ -186,3 +186,4 @@ return {
     end,
   },
 }
+
