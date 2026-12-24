@@ -101,3 +101,83 @@ pg-reset() {
   fi
 }
 
+mdb-lab() {
+  case "${1:-}" in
+    -h|--help)
+      _help_render "mdb-lab" \
+        "При необходимости запускает MariaDB в Termux и открывает клиент в базе lab." \
+        "mdb-lab [-h|--help]" \
+        "  -h, --help  Показать эту справку" \
+        "  mdb-lab"
+      return 0
+      ;;
+  esac
+
+  if ! mariadb-admin ping --silent 2>/dev/null; then
+    mariadbd-safe --datadir="$PREFIX/var/lib/mysql" >/dev/null 2>&1 &
+    local i=0
+    while ! mariadb-admin ping --silent 2>/dev/null; do
+      i=$((i + 1))
+      if [ "$i" -ge 30 ]; then
+        echo "MariaDB не поднялась за отведённое время" >&2
+        return 1
+      fi
+      sleep 0.5
+    done
+  fi
+
+  mariadb -D lab
+}
+
+mdb-stop() {
+  case "${1:-}" in
+    -h|--help)
+      _help_render "mdb-stop" \
+        "Останавливает сервер MariaDB в Termux." \
+        "mdb-stop [-h|--help]" \
+        "  -h, --help  Показать эту справку" \
+        "  mdb-stop"
+      return 0
+      ;;
+  esac
+
+  mariadb-admin shutdown 2>/dev/null || pkill -f "mariadbd" 2>/dev/null || echo "MariaDB не запущена"
+}
+
+mdb-reset() {
+  case "${1:-}" in
+    -h|--help)
+      _help_render "mdb-reset" \
+        "Запускает MariaDB (если остановлена), пересоздаёт базу lab и накатывает SQL-файл." \
+        "mdb-reset [-h|--help] [путь_к_sql]" \
+        "  путь_к_sql  Путь к seed SQL-файлу (по умолчанию: \$HOME/algo-lab/seed.sql)
+  -h, --help  Показать эту справку" \
+        "  mdb-reset
+  mdb-reset ~/algo-lab/seed_mysql.sql"
+      return 0
+      ;;
+  esac
+
+  local sql_file="${1:-$HOME/algo-lab/seed.sql}"
+
+  if ! mariadb-admin ping --silent 2>/dev/null; then
+    mariadbd-safe --datadir="$PREFIX/var/lib/mysql" >/dev/null 2>&1 &
+    local i=0
+    while ! mariadb-admin ping --silent 2>/dev/null; do
+      i=$((i + 1))
+      if [ "$i" -ge 30 ]; then
+        echo "MariaDB не поднялась за отведённое время" >&2
+        return 1
+      fi
+      sleep 0.5
+    done
+  fi
+
+  mariadb -e "DROP DATABASE IF EXISTS lab; CREATE DATABASE lab CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;"
+
+  if [ -f "$sql_file" ]; then
+    mariadb -D lab < "$sql_file"
+  else
+    echo "SQL-файл не найден: $sql_file (база lab создана пустой)"
+  fi
+}
