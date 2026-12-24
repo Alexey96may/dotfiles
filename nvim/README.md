@@ -18,6 +18,7 @@ nvim/
         ├── dap.lua
         ├── editor.lua
         ├── git.lua
+        ├── lint.lua
         ├── lsp.lua
         ├── test.lua
         ├── treesitter.lua
@@ -69,6 +70,12 @@ nvim/
 ### `git.lua`
 
 - `lewis6991/gitsigns.nvim` — маркеры изменений в gutter, навигация по ханкам (`]h` / `[h`), превью, blame и сброс (`<leader>gp`, `<leader>gb`, `<leader>gr`).
+
+### `lint.lua`
+
+- `mfussenegger/nvim-lint` — запуск внешних линтеров по событиям `BufEnter`, `BufWritePost` и `InsertLeave` с выводом ошибок в единый `vim.diagnostic`.
+- Маппинг по типам файлов: `c` (`cppcheck`), `javascript` / `typescript` / `vue` (`eslint_d`), `php` (`phpstan`).
+- Ручной запуск проверки: `<leader>l`. Если бинарник линтера не установлен в окружении или проекте, `try_lint()` пропускает его без падения редактора.
 
 ### `ui.lua`
 

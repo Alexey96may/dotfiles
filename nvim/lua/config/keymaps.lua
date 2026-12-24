@@ -26,3 +26,43 @@ vim.keymap.set("n", "<leader>zW", function()
   if word == "" then return end
   vim.cmd("botright split | terminal trans en:ru " .. vim.fn.shellescape(word))
 end, { desc = "Translate word full (en->ru)" })
+
+-- Компилирует текущий .c файл с жёсткими флагами и запускает в сплит-терминале
+vim.keymap.set("n", "<leader>ct", function()
+  vim.cmd("write")
+  local file = vim.fn.expand("%")
+  local out = vim.fn.expand("%:r")
+  local cmd = string.format(
+    "clang -std=c17 -Wall -Wextra -Wpedantic -fsanitize=address,undefined -g %s -o %s && ./%s",
+    vim.fn.shellescape(file),
+    vim.fn.shellescape(out),
+    vim.fn.shellescape(out)
+  )
+  vim.cmd("botright 12split | terminal " .. cmd)
+end, { desc = "C17: собрать (ASan/UBSan) и запустить текущий файл" })
+
+-- Открыть/закрыть нижний терминал на 12 строк по <leader>o (трогает только свой term_buf)
+local term_buf = nil
+
+vim.keymap.set("n", "<leader>o", function()
+  if term_buf and vim.api.nvim_buf_is_valid(term_buf) then
+    for _, win in ipairs(vim.api.nvim_list_wins()) do
+      if vim.api.nvim_win_get_buf(win) == term_buf then
+        vim.api.nvim_win_close(win, true)
+        return
+      end
+    end
+  end
+
+  vim.cmd("botright 12split")
+  if term_buf and vim.api.nvim_buf_is_valid(term_buf) then
+    vim.api.nvim_win_set_buf(0, term_buf)
+  else
+    vim.cmd("terminal")
+    term_buf = vim.api.nvim_get_current_buf()
+  end
+  vim.cmd("startinsert")
+end, { desc = "Переключить свой нижний терминал" })
+
+-- Выход из terminal-mode в normal-mode по Esc (вместо Ctrl+\ Ctrl+N)
+vim.keymap.set("t", "<Esc>", [[<C-\><C-n>]], { desc = "Выйти из режима терминала" })

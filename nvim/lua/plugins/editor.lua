@@ -18,23 +18,51 @@ return {
           auto_show = true,
           draw = {
             columns = {
+              { "kind_icon", gap = 1 },
               { "label", "label_description", gap = 1 },
-              { "kind", "source_name", gap = 1 },
+              { "source_name", gap = 1 },
             },
           },
         },
       },
       snippets = { preset = "default" },
       sources = {
-        default = { "lsp", "snippets", "path", "buffer" },
+        default = { "snippets", "lsp", "path", "buffer" },
         providers = {
-          lsp = { name = "LSP", score_offset = 10 },
-          snippets = { name = "Snip", score_offset = 5 },
+          snippets = { name = "Snip", score_offset = 20 },
+          lsp = { name = "LSP", score_offset = 5 },
           path = { name = "Path" },
           buffer = { name = "Buf", score_offset = -5 },
         },
       },
     },
+  },
+  {
+    "mfussenegger/nvim-lint",
+    event = { "BufReadPre", "BufNewFile" },
+    config = function()
+      local lint = require("lint")
+
+      lint.linters_by_ft = {
+        c = { "cppcheck" },
+        javascript = { "eslint_d" },
+        typescript = { "eslint_d" },
+        vue = { "eslint_d" },
+        php = { "phpstan" },
+      }
+
+      local augroup = vim.api.nvim_create_augroup("nvim_lint_autocheck", { clear = true })
+      vim.api.nvim_create_autocmd({ "BufEnter", "BufWritePost", "InsertLeave" }, {
+        group = augroup,
+        callback = function()
+          lint.try_lint()
+        end,
+      })
+
+      vim.keymap.set("n", "<leader>l", function()
+        lint.try_lint()
+      end, { desc = "Run linter" })
+    end,
   },
   {
     "echasnovski/mini.surround",

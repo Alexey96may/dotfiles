@@ -77,6 +77,11 @@ return {
 
           vim.keymap.set({ "n", "i" }, "<C-f>", scroll_float(6), vim.tbl_extend("force", opts, { desc = "Scroll LSP float down" }))
           vim.keymap.set({ "n", "i" }, "<C-b>", scroll_float(-6), vim.tbl_extend("force", opts, { desc = "Scroll LSP float up" }))
+
+          local client = vim.lsp.get_client_by_id(ev.data.client_id)
+          if client and client.name == "tailwindcss" and vim.lsp.document_color then
+            vim.lsp.document_color.enable(true, ev.buf, { style = "virtual" })
+          end
         end,
       })
 
@@ -148,6 +153,36 @@ return {
         cmd = { "clangd", "--background-index", "--clang-tidy" },
       })
       vim.lsp.enable("clangd")
+
+      vim.lsp.config("tailwindcss", {
+        capabilities = capabilities,
+        filetypes = {
+          "html",
+          "css",
+          "scss",
+          "javascript",
+          "javascriptreact",
+          "typescript",
+          "typescriptreact",
+          "vue",
+          "blade",
+        },
+        settings = {
+          tailwindCSS = {
+            includeLanguages = {
+              blade = "html",
+            },
+            experimental = {
+              classRegex = {
+                { "cva\\(([^)]*)\\)", "[\"'`]([^\"'`]*).*?[\"'`]" },
+                { "cx\\(([^)]*)\\)", "(?:'|\"|`)([^']*)(?:'|\"|`)" },
+                { "cn\\(([^)]*)\\)", "(?:'|\"|`)([^']*)(?:'|\"|`)" },
+              },
+            },
+          },
+        },
+      })
+      vim.lsp.enable("tailwindcss")
     end,
   },
 }
