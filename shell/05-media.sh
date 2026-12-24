@@ -1,6 +1,9 @@
 _media_dir="${YT_DIR:-$HOME/storage/downloads/yt}"
 _media_thumb="${YT_THUMB:-1}"
 
+_yt_video_tpl="%(uploader,channel)s/%(title)s [%(id)s].%(ext)s"
+_yt_pl_tpl="%(uploader,channel)s/%(playlist_title)s/%(playlist_index)02d - %(title)s [%(height)sp].%(ext)s"
+
 _yt_run() {
   yt-dlp \
     --js-runtimes node \
@@ -15,7 +18,7 @@ yt-dl() {
   case "${1:-}" in
     -h|--help)
       _help_render "yt-dl" \
-        "Скачивает видео с YouTube в MP4 (с превью в JPG) или аудио в MP3 (с обложкой внутри)." \
+        "Скачивает видео с YouTube в <автор>/... (MP4 + JPG превью) или аудио в MP3 (с обложкой внутри)." \
         "yt-dl [-h|--help] [высота|mp3] <URL>" \
         "  высота|mp3  Потолок разрешения (по умолчанию: 1080) или mp3
   URL         Ссылка на видео
@@ -41,6 +44,7 @@ yt-dl() {
   if [ "$mode" = "mp3" ]; then
     _yt_run -x --audio-format mp3 --audio-quality 0 \
       --embed-thumbnail --add-metadata \
+      -o "$_yt_video_tpl" \
       "$url"
   else
     local thumb_args=()
@@ -51,6 +55,7 @@ yt-dl() {
       -f "bv*[height<=${mode}][vcodec^=avc1]+ba[ext=m4a]/b[ext=mp4]" \
       --merge-output-format mp4 \
       "${thumb_args[@]}" \
+      -o "$_yt_video_tpl" \
       "$url"
   fi
 }
@@ -59,7 +64,7 @@ yt-thumb() {
   case "${1:-}" in
     -h|--help)
       _help_render "yt-thumb" \
-        "Скачивает превью (обложку) видео в JPG без загрузки самого ролика." \
+        "Скачивает превью (обложку) видео в JPG в папку автора без загрузки ролика." \
         "yt-thumb [-h|--help] <URL>" \
         "  -h, --help  Показать эту справку" \
         "  yt-thumb https://youtu.be/hBJ4BWhP0OE"
@@ -71,14 +76,16 @@ yt-thumb() {
   [ -z "$url" ] && { echo "Укажи URL" >&2; return 1; }
 
   mkdir -p "$_media_dir"
-  _yt_run --skip-download --write-thumbnail --convert-thumbnails jpg "$url"
+  _yt_run --skip-download --write-thumbnail --convert-thumbnails jpg \
+    -o "$_yt_video_tpl" \
+    "$url"
 }
 
 yt-subs() {
   case "${1:-}" in
     -h|--help)
       _help_render "yt-subs" \
-        "Докачивает субтитры в SRT без повторного скачивания видео." \
+        "Докачивает субтитры в SRT в папку автора без повторного скачивания видео." \
         "yt-subs [-h|--help] <URL> [langs]" \
         "  URL         Ссылка на видео
   langs       Коды языков (по умолчанию: en-orig,ru-orig)
@@ -97,6 +104,7 @@ yt-subs() {
   _yt_run \
     --skip-download --write-auto-subs --write-subs \
     --sub-langs "$langs" --sub-format srt \
+    -o "$_yt_video_tpl" \
     "$url"
 }
 
@@ -104,7 +112,7 @@ yt-pl() {
   case "${1:-}" in
     -h|--help)
       _help_render "yt-pl" \
-        "Скачивает плейлист с нумерацией, превью, архивом загрузок и пропуском ошибок." \
+        "Скачивает плейлист в <автор>/<плейлист>/ с нумерацией, превью и архивом загрузок." \
         "yt-pl [-h|--help] <URL> [высота]" \
         "  URL         Ссылка на плейлист
   высота      Потолок разрешения (по умолчанию: 1080)
@@ -129,7 +137,7 @@ yt-pl() {
     -f "bv*[height<=${height}][vcodec^=avc1]+ba[ext=m4a]/b[ext=mp4]" \
     --merge-output-format mp4 \
     "${thumb_args[@]}" \
-    -o "%(playlist_title)s/%(playlist_index)02d - %(title)s [%(height)sp].%(ext)s" \
+    -o "$_yt_pl_tpl" \
     "$url"
 }
 
@@ -283,7 +291,7 @@ yt-clean() {
   case "${1:-}" in
     -h|--help)
       _help_render "yt-clean" \
-        "Удаляет временные файлы загрузок (.f*, .part, .ytdl) в каталоге yt." \
+        "Рекурсивно удаляет временные файлы загрузок (.f*, .part, .ytdl) в каталоге yt." \
         "yt-clean [-h|--help]" \
         "  -h, --help  Показать эту справку" \
         "  yt-clean"
@@ -291,6 +299,6 @@ yt-clean() {
       ;;
   esac
 
-  rm -f "$_media_dir"/*.f[0-9]* "$_media_dir"/*.part "$_media_dir"/*.ytdl
+  find "$_media_dir" -type f \( -name '*.f[0-9]*' -o -name '*.part' -o -name '*.ytdl' \) -delete
   echo "Временные файлы в $_media_dir очищены"
 }
