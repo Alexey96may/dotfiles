@@ -302,3 +302,71 @@ yt-clean() {
   find "$_media_dir" -type f \( -name '*.f[0-9]*' -o -name '*.part' -o -name '*.ytdl' \) -delete
   echo "Временные файлы в $_media_dir очищены"
 }
+
+yt-dl-subs() {
+  case "${1:-}" in
+    -h|--help)
+      _help_render "yt-dl-subs" \
+        "Скачивает видео в MP4, субтитры в SRT и опционально упаковывает их в MKV." \
+        "yt-dl-subs [-h|--help] [высота] <URL> [langs] [--mkv]" \
+        "  высота      Потолок разрешения (по умолчанию: 1080)
+  URL         Ссылка на видео
+  langs       Языки субтитров (по умолчанию: en-orig,ru-orig)
+  --mkv       Сразу собрать <имя>.dual.mkv через vid-subs
+  -h, --help  Показать эту справку" \
+        "  yt-dl-subs https://youtu.be/TA_SWxyxDjM
+  yt-dl-subs 720 https://youtu.be/TA_SWxyxDjM en-orig --mkv"
+      return 0
+      ;;
+  esac
+
+  local height="1080"
+  local url=""
+  local langs="en-orig,ru-orig"
+  local make_mkv=0
+
+  local arg
+  for arg in "$@"; do
+    case "$arg" in
+      --mkv) make_mkv=1 ;;
+      http://*|https://*) url="$arg" ;;
+      [0-9][0-9][0-9]|[0-9][0-9][0-9][0-9]) height="$arg" ;;
+      *) [ -n "$url" ] && langs="$arg" ;;
+    esac
+  done
+
+  [ -z "$url" ] && { echo "Укажи URL (yt-dl-subs -h для справки)" >&2; return 1; }
+
+  mkdir -p "$_media_dir"
+  local thumb_args=()
+  if [ "$_media_thumb" = "1" ]; then
+    thumb_args=(--write-thumbnail --convert-thumbnails jpg)
+  fi
+
+  _yt_run \
+    -f "bv*[height<=${height}][vcodec^=avc1]+ba[ext=m4a]/b[ext=mp4]" \
+    --merge-output-format mp4 \
+    --write-auto-subs --write-subs \
+    --sub-langs "$langs" --sub-format srt \
+    "${thumb_args[@]}" \
+    -o "$_yt_video_tpl" \
+    "$url" || return $?
+
+  if [ "$make_mkv" -eq 1 ]; then
+    local vid_id
+    vid_id="$(yt-dlp --skip-download --print id "$url" 2>/dev/null | tail -n 1)"
+    [ -z "$vid_id" ] && return 0
+
+    local mp4_file en_srt ru_srt
+    mp4_file="$(find "$_media_dir" -type f -name "*[${vid_id}].mp4" | head -n 1)"
+    en_srt="$(find "$_media_dir" -type f -name "*[${vid_id}].en*.srt" | head -n 1)"
+    ru_srt="$(find "$_media_dir" -type f -name "*[${vid_id}].ru*.srt" | head -n 1)"
+
+    if [ -n "$mp4_file" ] && [ -n "$en_srt" ]; then
+      vid-subs "$mp4_file" "$en_srt" "$ru_srt"
+    else
+      echo "Пропуск --mkv: не найден MP4 или английский SRT для [$vid_id]" >&2
+    fi
+  fi
+}
+
