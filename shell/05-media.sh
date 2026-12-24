@@ -1,8 +1,23 @@
+#!/usr/bin/env bash
+# 05-media.sh — загрузка YouTube (yt-dlp + node + ejs:github) и работа с видео/субтитрами (ffmpeg).
+
 _media_dir="${YT_DIR:-$HOME/storage/downloads/yt}"
 _media_thumb="${YT_THUMB:-1}"
+_media_log_file="${YT_LOG_FILE:-}"
+_media_sleep_subs="${YT_SLEEP_SUBS:-5}"
+_media_sleep_reqs="${YT_SLEEP_REQS:-1}"
 
 _yt_video_tpl="%(uploader,channel)s/%(title)s [%(id)s].%(ext)s"
 _yt_pl_tpl="%(uploader,channel)s/%(playlist_title)s/%(playlist_index)02d - %(title)s [%(height)sp].%(ext)s"
+
+_media_log() {
+  local line="[$(date '+%H:%M:%S')] $*"
+  printf '%s\n' "$line" >&2
+  if [ -n "$_media_log_file" ]; then
+    mkdir -p "$(dirname "$_media_log_file")"
+    printf '%s\n' "$line" >> "$_media_log_file"
+  fi
+}
 
 _yt_run() {
   yt-dlp \
@@ -10,8 +25,90 @@ _yt_run() {
     --remote-components ejs:github \
     --socket-timeout 15 \
     --retries 5 \
+    --sleep-requests "$_media_sleep_reqs" \
+    --newline \
+    --print after_move:filepath \
     -P "$_media_dir" \
     "$@"
+}
+
+_yt_norm_langs() {
+  local raw="${1:-es,ru}"
+  local out="" item code
+  IFS=',' read -r -a parts <<< "$raw"
+  for item in "${parts[@]}"; do
+    code="$(echo "$item" | tr -d '[:space:]')"
+    [ -z "$code" ] && continue
+    case "$code" in
+      sp) code="es" ;;
+      gr) code="el" ;;
+      ua) code="uk" ;;
+    esac
+    case ",${out}," in
+      *,"${code}",*) ;;
+      *) out="${out:+${out},}${code}" ;;
+    esac
+  done
+  printf '%s' "${out:-es,ru}"
+}
+
+_yt_find_by_id() {
+  local vid_id="$1"
+  local suffix="$2"
+  [ -z "$vid_id" ] && return 0
+  find "$_media_dir" -type f -name "*${suffix}" | grep -F "[${vid_id}]" | head -n 1
+}
+
+_yt_has_srt() {
+  local vid_id="$1"
+  [ -n "$vid_id" ] && find "$_media_dir" -type f -name '*.srt' | grep -F "[${vid_id}]" | grep -q .
+}
+
+_yt_fetch_subs() {
+  local url="$1"
+  local raw_langs="${2:-es,ru}"
+  local langs
+  langs="$(_yt_norm_langs "$raw_langs")"
+
+  local manual_sel="" auto_sel="" item
+  IFS=',' read -r -a parts <<< "$langs"
+  for item in "${parts[@]}"; do
+    manual_sel="${manual_sel:+${manual_sel},}${item}-orig,${item},${item}-.*"
+    auto_sel="${auto_sel:+${auto_sel},}${item}"
+  done
+
+  _media_log "SUBS шаг 1 (orig/ручные): $manual_sel | $url"
+  _yt_run \
+    --skip-download --write-subs \
+    --sub-langs "$manual_sel" --sub-format srt \
+    --sleep-subtitles "$_media_sleep_subs" \
+    -o "$_yt_video_tpl" \
+    "$url" || true
+
+  local vid_id
+  vid_id="$(yt-dlp --skip-download --print id "$url" 2>/dev/null | tail -n 1)"
+
+  if ! _yt_has_srt "$vid_id"; then
+    sleep 2
+    _media_log "SUBS шаг 2 (авто): $auto_sel | id=${vid_id:-unknown}"
+    _yt_run \
+      --skip-download --write-auto-subs \
+      --sub-langs "$auto_sel" --sub-format srt \
+      --sleep-subtitles "$_media_sleep_subs" \
+      -o "$_yt_video_tpl" \
+      "$url" || true
+  fi
+
+  if ! _yt_has_srt "$vid_id"; then
+    sleep 2
+    _media_log "SUBS шаг 3 (fallback .*-orig): id=${vid_id:-unknown}"
+    _yt_run \
+      --skip-download --write-subs --write-auto-subs \
+      --sub-langs ".*-orig" --sub-format srt \
+      --sleep-subtitles "$_media_sleep_subs" \
+      -o "$_yt_video_tpl" \
+      "$url" || true
+  fi
 }
 
 yt-dl() {
@@ -41,6 +138,7 @@ yt-dl() {
   [ -z "$url" ] && { echo "Укажи URL (yt-dl -h для справки)" >&2; return 1; }
 
   mkdir -p "$_media_dir"
+  _media_log "DL старт (${mode}): $url"
   if [ "$mode" = "mp3" ]; then
     _yt_run -x --audio-format mp3 --audio-quality 0 \
       --embed-thumbnail --add-metadata \
@@ -76,6 +174,7 @@ yt-thumb() {
   [ -z "$url" ] && { echo "Укажи URL" >&2; return 1; }
 
   mkdir -p "$_media_dir"
+  _media_log "THUMB старт: $url"
   _yt_run --skip-download --write-thumbnail --convert-thumbnails jpg \
     -o "$_yt_video_tpl" \
     "$url"
@@ -85,26 +184,50 @@ yt-subs() {
   case "${1:-}" in
     -h|--help)
       _help_render "yt-subs" \
-        "Докачивает субтитры в SRT в папку автора без повторного скачивания видео." \
+        "Докачивает субтитры в SRT (сначала orig/ручные, затем авто, в крайнем случае любой *-orig)." \
         "yt-subs [-h|--help] <URL> [langs]" \
         "  URL         Ссылка на видео
-  langs       Коды языков (по умолчанию: en-orig,ru-orig)
+  langs       Языки через запятую (по умолчанию: es,ru; sp -> es)
   -h, --help  Показать эту справку" \
-        "  yt-subs https://youtu.be/TA_SWxyxDjM
-  yt-subs https://youtu.be/TA_SWxyxDjM ru-orig"
+        "  yt-subs https://youtu.be/TA_SWxyxDjM sp,ru
+  yt-subs https://youtu.be/TA_SWxyxDjM en,ru"
       return 0
       ;;
   esac
 
   local url="${1:-}"
-  local langs="${2:-en-orig,ru-orig}"
+  local langs="${2:-es,ru}"
   [ -z "$url" ] && { echo "Укажи URL" >&2; return 1; }
 
   mkdir -p "$_media_dir"
-  _yt_run \
-    --skip-download --write-auto-subs --write-subs \
-    --sub-langs "$langs" --sub-format srt \
-    -o "$_yt_video_tpl" \
+  _yt_fetch_subs "$url" "$langs"
+}
+
+yt-subs-list() {
+  case "${1:-}" in
+    -h|--help)
+      _help_render "yt-subs-list" \
+        "Показывает список доступных ручных и автосубтитров видео без скачивания." \
+        "yt-subs-list [-h|--help] <URL>" \
+        "  URL         Ссылка на видео
+  -h, --help  Показать эту справку" \
+        "  yt-subs-list https://youtu.be/Fc9sszKVQ1Q"
+      return 0
+      ;;
+  esac
+
+  local url="${1:-}"
+  [ -z "$url" ] && { echo "Укажи URL" >&2; return 1; }
+
+  _media_log "SUBS-LIST старт: $url"
+  yt-dlp \
+    --js-runtimes node \
+    --remote-components ejs:github \
+    --socket-timeout 15 \
+    --retries 3 \
+    --sleep-requests "$_media_sleep_reqs" \
+    --skip-download \
+    --list-subs \
     "$url"
 }
 
@@ -127,6 +250,7 @@ yt-pl() {
   [ -z "$url" ] && { echo "Укажи URL плейлиста" >&2; return 1; }
 
   mkdir -p "$_media_dir"
+  _media_log "PL старт (${height}p): $url"
   local thumb_args=()
   if [ "$_media_thumb" = "1" ]; then
     thumb_args=(--write-thumbnail --convert-thumbnails jpg)
@@ -300,35 +424,35 @@ yt-clean() {
   esac
 
   find "$_media_dir" -type f \( -name '*.f[0-9]*' -o -name '*.part' -o -name '*.ytdl' \) -delete
-  echo "Временные файлы в $_media_dir очищены"
+  _media_log "Временные файлы в $_media_dir очищены"
 }
 
 yt-dl-subs() {
   case "${1:-}" in
     -h|--help)
       _help_render "yt-dl-subs" \
-        "Скачивает видео в MP4, субтитры в SRT и опционально упаковывает их в MKV." \
-        "yt-dl-subs [-h|--help] [высота] <URL> [langs] [--mkv]" \
+        "Скачивает видео, субтитры в SRT (orig -> авто -> любой orig) и собирает MKV с обложкой." \
+        "yt-dl-subs [-h|--help] [высота] <URL> [langs] [--no-mkv]" \
         "  высота      Потолок разрешения (по умолчанию: 1080)
   URL         Ссылка на видео
-  langs       Языки субтитров (по умолчанию: en-orig,ru-orig)
-  --mkv       Сразу собрать <имя>.dual.mkv через vid-subs
+  langs       Языки (по умолчанию: es,ru; sp -> es)
+  --no-mkv    Оставить отдельный MP4 и SRT без упаковки в MKV
   -h, --help  Показать эту справку" \
-        "  yt-dl-subs https://youtu.be/TA_SWxyxDjM
-  yt-dl-subs 720 https://youtu.be/TA_SWxyxDjM en-orig --mkv"
+        "  yt-dl-subs https://youtu.be/TA_SWxyxDjM sp,ru
+  yt-dl-subs 720 https://youtu.be/TA_SWxyxDjM en,ru --no-mkv"
       return 0
       ;;
   esac
 
   local height="1080"
   local url=""
-  local langs="en-orig,ru-orig"
-  local make_mkv=0
+  local langs="es,ru"
+  local make_mkv=1
 
   local arg
   for arg in "$@"; do
     case "$arg" in
-      --mkv) make_mkv=1 ;;
+      --no-mkv) make_mkv=0 ;;
       http://*|https://*) url="$arg" ;;
       [0-9][0-9][0-9]|[0-9][0-9][0-9][0-9]) height="$arg" ;;
       *) [ -n "$url" ] && langs="$arg" ;;
@@ -338,35 +462,86 @@ yt-dl-subs() {
   [ -z "$url" ] && { echo "Укажи URL (yt-dl-subs -h для справки)" >&2; return 1; }
 
   mkdir -p "$_media_dir"
-  local thumb_args=()
+  local embed_args=()
   if [ "$_media_thumb" = "1" ]; then
-    thumb_args=(--write-thumbnail --convert-thumbnails jpg)
+    embed_args=(--embed-thumbnail --embed-metadata)
   fi
 
-  _yt_run \
+  _media_log "VIDEO старт (${height}p, langs=${langs}): $url"
+  if ! _yt_run \
     -f "bv*[height<=${height}][vcodec^=avc1]+ba[ext=m4a]/b[ext=mp4]" \
     --merge-output-format mp4 \
-    --write-auto-subs --write-subs \
-    --sub-langs "$langs" --sub-format srt \
-    "${thumb_args[@]}" \
+    "${embed_args[@]}" \
     -o "$_yt_video_tpl" \
-    "$url" || return $?
+    "$url"; then
+    _media_log "WARN: ошибка загрузки видео/метаданных, пробую собрать MKV из того, что есть"
+  fi
 
-  if [ "$make_mkv" -eq 1 ]; then
-    local vid_id
-    vid_id="$(yt-dlp --skip-download --print id "$url" 2>/dev/null | tail -n 1)"
-    [ -z "$vid_id" ] && return 0
+  _yt_fetch_subs "$url" "$langs"
 
-    local mp4_file en_srt ru_srt
-    mp4_file="$(find "$_media_dir" -type f -name "*[${vid_id}].mp4" | head -n 1)"
-    en_srt="$(find "$_media_dir" -type f -name "*[${vid_id}].en*.srt" | head -n 1)"
-    ru_srt="$(find "$_media_dir" -type f -name "*[${vid_id}].ru*.srt" | head -n 1)"
+  [ "$make_mkv" -eq 0 ] && return 0
 
-    if [ -n "$mp4_file" ] && [ -n "$en_srt" ]; then
-      vid-subs "$mp4_file" "$en_srt" "$ru_srt"
-    else
-      echo "Пропуск --mkv: не найден MP4 или английский SRT для [$vid_id]" >&2
-    fi
+  local vid_id
+  vid_id="$(yt-dlp --skip-download --print id "$url" 2>/dev/null | tail -n 1)"
+  [ -z "$vid_id" ] && return 0
+
+  local mp4_file primary_srt ru_srt thumb_file out_mkv
+  mp4_file="$(_yt_find_by_id "$vid_id" ".mp4")"
+  primary_srt="$(find "$_media_dir" -type f \( -name '*.en*.srt' -o -name '*.es*.srt' \) | grep -F "[${vid_id}]" | head -n 1)"
+  [ -z "$primary_srt" ] && primary_srt="$(_yt_find_by_id "$vid_id" ".srt")"
+  ru_srt="$(find "$_media_dir" -type f -name '*.ru*.srt' | grep -F "[${vid_id}]" | head -n 1)"
+  thumb_file="$(find "$_media_dir" -type f \( -name '*.webp' -o -name '*.jpg' -o -name '*.png' \) | grep -F "[${vid_id}]" | head -n 1)"
+
+  if [ -z "$mp4_file" ]; then
+    _media_log "Пропуск MKV: не найден MP4 для [$vid_id]"
+    return 0
+  fi
+
+  out_mkv="${mp4_file%.mp4}.mkv"
+
+  local -a inputs=(-i "$mp4_file")
+  local -a maps=(-map 0:v -map 0:a?)
+  local -a opts=(-c:v copy -c:a copy)
+  local sub_idx=0
+  local has_thumb=0
+
+  if [ -n "$primary_srt" ] && [ -f "$primary_srt" ]; then
+    inputs+=(-i "$primary_srt")
+    maps+=(-map "$((${#inputs[@]} - 1)):s")
+    opts+=(-metadata:s:s:${sub_idx} language=eng -metadata:s:s:${sub_idx} title="Primary")
+    sub_idx=$((sub_idx + 1))
+  fi
+
+  if [ -n "$ru_srt" ] && [ -f "$ru_srt" ]; then
+    inputs+=(-i "$ru_srt")
+    maps+=(-map "$((${#inputs[@]} - 1)):s")
+    opts+=(-metadata:s:s:${sub_idx} language=rus -metadata:s:s:${sub_idx} title="Russian")
+    sub_idx=$((sub_idx + 1))
+  fi
+
+  if [ "$sub_idx" -gt 0 ]; then
+    opts+=(-c:s srt)
+  fi
+
+  if [ -n "$thumb_file" ] && [ -f "$thumb_file" ]; then
+    local vid_streams
+    vid_streams="$(ffprobe -v error -select_streams v -show_entries stream=index -of csv=p=0 "$mp4_file" | wc -l | tr -d ' ')"
+    vid_streams="${vid_streams:-1}"
+    inputs+=(-i "$thumb_file")
+    maps+=(-map "$((${#inputs[@]} - 1)):v")
+    opts+=(-disposition:v:${vid_streams} attached_pic)
+    has_thumb=1
+  fi
+
+  _media_log "MKV сборка: $out_mkv (subs=${sub_idx}, thumb=${has_thumb})"
+  if ffmpeg -hide_banner -loglevel error \
+    "${inputs[@]}" \
+    "${maps[@]}" \
+    "${opts[@]}" \
+    "$out_mkv"; then
+    _media_log "Готово: $out_mkv"
+  else
+    _media_log "WARN: не удалось собрать MKV для [$vid_id], оставляю исходные файлы"
   fi
 }
 
