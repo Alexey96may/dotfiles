@@ -39,9 +39,9 @@ vim.keymap.set("n", "<leader>ct", function()
     vim.fn.shellescape(out)
   )
   vim.cmd("botright 12split | terminal " .. cmd)
-end, { desc = "C17: собрать (ASan/UBSan) и запустить текущий файл" })
+end, { desc = "C17: build (ASan/UBSan) and run the current file" })
 
--- Открыть/закрыть нижний терминал на 12 строк по <leader>o (трогает только свой term_buf)
+
 local term_buf = nil
 
 vim.keymap.set("n", "<leader>o", function()
@@ -62,7 +62,6 @@ vim.keymap.set("n", "<leader>o", function()
     term_buf = vim.api.nvim_get_current_buf()
   end
   vim.cmd("startinsert")
-end, { desc = "Переключить свой нижний терминал" })
+end, { desc = "Open terminal" })
 
--- Выход из terminal-mode в normal-mode по Esc (вместо Ctrl+\ Ctrl+N)
-vim.keymap.set("t", "<Esc>", [[<C-\><C-n>]], { desc = "Выйти из режима терминала" })
+vim.keymap.set("t", "<C-q>", [[<C-\><C-n>]], { desc = "Terminal normal mode" })

@@ -1,3 +1,11 @@
+local blink_cycle_idx = 0
+local blink_modes = {
+  { label = "ALL", providers = nil },
+  { label = "SNIPPETS", providers = { "snippets" } },
+  { label = "PATH", providers = { "path" } },
+  { label = "LSP", providers = { "lsp" } },
+}
+
 return {
   { "rafamadriz/friendly-snippets", lazy = true },
   {
@@ -8,6 +16,21 @@ return {
     opts = {
       keymap = {
         preset = "default",
+        ["<C-f>"] = {
+          function(cmp)
+            blink_cycle_idx = (blink_cycle_idx % #blink_modes) + 1
+            local mode = blink_modes[blink_cycle_idx]
+            vim.notify("blink: " .. mode.label, vim.log.levels.INFO, { title = "blink.cmp" })
+            cmp.hide()
+            vim.schedule(function()
+              if mode.providers then
+                cmp.show({ providers = mode.providers })
+              else
+                cmp.show()
+              end
+            end)
+          end,
+        },
         ["<CR>"] = { "accept", "fallback" },
         ["<Tab>"] = { "select_next", "snippet_forward", "fallback" },
         ["<S-Tab>"] = { "select_prev", "snippet_backward", "fallback" },
@@ -27,10 +50,10 @@ return {
       },
       snippets = { preset = "default" },
       sources = {
-        default = { "snippets", "lsp", "path", "buffer" },
+        default = { "lsp", "snippets", "path", "buffer" },
         providers = {
-          snippets = { name = "Snip", score_offset = 20 },
-          lsp = { name = "LSP", score_offset = 5 },
+          lsp = { name = "LSP", score_offset = 10 },
+          snippets = { name = "Snip", score_offset = 5 },
           path = { name = "Path" },
           buffer = { name = "Buf", score_offset = -5 },
         },
@@ -120,3 +143,4 @@ return {
     },
   },
 }
+  

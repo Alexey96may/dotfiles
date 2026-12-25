@@ -29,6 +29,8 @@ return {
           { "g", group = "goto / lsp" },
           { "<leader>d", group = "debug / diagnostics" },
           { "<leader>g", group = "git" },
+          { "<leader>c", group = "C / C++" },
+          {"<leader>f", group = "buffer" },
           { "<leader>t", group = "tests" },
           { "<leader>tw", group = "test watch" },
           { "<leader>z", group = "translate" },

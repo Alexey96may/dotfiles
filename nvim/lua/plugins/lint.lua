@@ -22,6 +22,6 @@ return {
 
     vim.keymap.set("n", "<leader>l", function()
       lint.try_lint()
-    end, { desc = "Запустить линтер вручную" })
+    end, { desc = "Linter: run manually" })
   end,
 }
