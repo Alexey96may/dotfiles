@@ -24,7 +24,6 @@ _media_log() {
 _yt_run() {
   local -a proxy_args=()
   [ -n "$_media_proxy" ] && proxy_args=(--proxy "$_media_proxy")
-
   yt-dlp \
     --js-runtimes node \
     --remote-components ejs:github \
@@ -79,6 +78,46 @@ _yt_norm_langs() {
   printf '%s' "${out:-es,ru}"
 }
 
+_yt_sub_prefix_patterns() {
+  local raw="${1:-en}"
+  local code
+  code="$(_yt_norm_langs "$raw")"
+  code="${code%%,*}"
+  [ -z "$code" ] && return 1
+  printf '%s,%s-orig,%s-.*,%s_.*\n' "$code" "$code" "$code" "$code"
+}
+
+_yt_list_subs_matching() {
+  local url="$1"
+  local prefix="$2"
+  local -a proxy_args=()
+  [ -n "$_media_proxy" ] && proxy_args=(--proxy "$_media_proxy")
+
+  local norm
+  norm="$(_yt_norm_langs "$prefix")"
+  norm="${norm%%,*}"
+
+  yt-dlp \
+    --js-runtimes node \
+    --remote-components ejs:github \
+    --socket-timeout 15 \
+    --retries 3 \
+    --sleep-requests "$_media_sleep_reqs" \
+    "${proxy_args[@]}" \
+    --skip-download \
+    --list-subs \
+    "$url" 2>/dev/null \
+    | awk -v pfx="$norm" '
+      /^\[info\] Available subtitles for / { section="manual"; next }
+      /^\[info\] Automatic captions for /  { section="auto"; next }
+      /^Language[[:space:]]+formats/        { next }
+      /^-+/                                 { next }
+      section != "" && $1 ~ ("^" pfx "($|[-_])") {
+        printf "[%-6s] %s\n", section, $0
+      }
+    '
+}
+
 _yt_find_by_id() {
   local vid_id="$1"
   local suffix="$2"
@@ -96,17 +135,22 @@ _yt_pick_srt_for_lang() {
   local lang="$2"
   [ -z "$vid_id" ] || [ -z "$lang" ] && return 0
 
-  local matches file pattern
-  matches="$(find "$_media_dir" -type f -name '*.srt' | grep -F "[${vid_id}]")"
+  local norm matches file
+  norm="$(_yt_norm_langs "$lang")"
+  norm="${norm%%,*}"
+  matches="$(find "$_media_dir" -type f -name '*.srt' | grep -F "[${vid_id}]" | sort)"
   [ -z "$matches" ] && return 0
 
-  for pattern in ".${lang}-orig.srt" ".${lang}.srt" ".${lang}-"; do
+  for pattern in ".${norm}-orig.srt" ".${norm}.srt"; do
     file="$(printf '%s\n' "$matches" | grep -F "$pattern" | head -n 1)"
     if [ -n "$file" ] && [ -f "$file" ]; then
       printf '%s' "$file"
       return 0
     fi
   done
+
+  file="$(printf '%s\n' "$matches" | grep -E "\\.${norm}(-[^.]*)?\\.srt$" | head -n 1)"
+  [ -n "$file" ] && [ -f "$file" ] && printf '%s' "$file"
 }
 
 _yt_fetch_subs() {
@@ -120,8 +164,8 @@ _yt_fetch_subs() {
   local -a parts=()
   IFS=',' read -r -a parts <<< "$langs"
   for item in "${parts[@]}"; do
-    manual_sel="${manual_sel:+${manual_sel},}${item}-orig,${item}"
-    auto_sel="${auto_sel:+${auto_sel},}${item}"
+    manual_sel="${manual_sel:+${manual_sel},}${item}-orig,${item},${item}-.*,${item}_.*"
+    auto_sel="${auto_sel:+${auto_sel},}${item},${item}-orig"
   done
 
   _media_log "SUBS шаг 1 (orig/ручные): $manual_sel | $url"
@@ -272,10 +316,10 @@ yt-sub-one() {
   case "${1:-}" in
     -h|--help)
       _help_render "yt-sub-one" \
-        "Качает один язык SRT (сначала ручные, при промахе — авто с паузой) без общих падений." \
+        "Качает один язык SRT (сначала ручные/варианты по префиксу, при промахе — авто с паузой)." \
         "yt-sub-one [-h|--help] <URL|ID> <lang> [sleep_auto]" \
         "  URL|ID      Ссылка или 11-символьный ID видео
-  lang        Один язык (fr, en, ru, es, sp -> es)
+  lang        Начало/код языка (fr, en, ru, es, sp -> es)
   sleep_auto  Пауза перед автосубтитрами (по умолчанию: 8)" \
         "  yt-sub-one https://youtu.be/OX-1qOljeUY en 10"
       return 0
@@ -303,10 +347,13 @@ yt-sub-one() {
     return 0
   fi
 
-  _media_log "SUB [${lang}] ручные: $url"
+  local patterns
+  patterns="$(_yt_sub_prefix_patterns "$lang")"
+
+  _media_log "SUB [${lang}*] ручные: $url"
   _yt_run \
     --skip-download --write-subs \
-    --sub-langs "${lang}-orig,${lang}" --sub-format srt \
+    --sub-langs "$patterns" --sub-format srt \
     --sleep-subtitles "$_media_sleep_subs" \
     -o "$_yt_video_tpl" \
     "$url" || true
@@ -324,6 +371,63 @@ yt-sub-one() {
     --sleep-subtitles "$_media_sleep_subs" \
     -o "$_yt_video_tpl" \
     "$url" || true
+}
+
+yt-subs-find() {
+  case "${1:-}" in
+    -h|--help)
+      _help_render "yt-subs-find" \
+        "Ищет доступные ручные и автосубтитры по началу кода языка (например: en -> en, en-US, en-GB, en-orig)." \
+        "yt-subs-find [-h|--help] <URL> <prefix> [--fetch] [--auto]" \
+        "  URL         Ссылка на видео
+  prefix      Начало кода языка (en, fr, es, el, ru; sp -> es)
+  --fetch     Сразу скачать найденные варианты в SRT по префиксу
+  --auto      Вместе с --fetch разрешить автосубтитры (по умолчанию только ручные)" \
+        "  yt-subs-find https://youtu.be/CZ157ewicGU en
+  yt-subs-find https://youtu.be/CZ157ewicGU fr --fetch --auto"
+      return 0
+      ;;
+  esac
+
+  local url="" prefix="en" do_fetch=0 allow_auto=0 arg
+  for arg in "$@"; do
+    case "$arg" in
+      --fetch) do_fetch=1 ;;
+      --auto)  allow_auto=1 ;;
+      http://*|https://*) url="$arg" ;;
+      *) [ -n "$url" ] && prefix="$arg" ;;
+    esac
+  done
+  [ -z "$url" ] && { echo "Формат: yt-subs-find <URL> <prefix> [--fetch] [--auto]" >&2; return 1; }
+
+  local norm patterns
+  norm="$(_yt_norm_langs "$prefix")"
+  norm="${norm%%,*}"
+  patterns="$(_yt_sub_prefix_patterns "$norm")"
+
+  _media_log "SUBS-FIND [${norm}*] : $url"
+  local found
+  found="$(_yt_list_subs_matching "$url" "$norm")"
+  if [ -z "$found" ]; then
+    echo "Совпадений по префиксу '${norm}' не найдено."
+    return 1
+  fi
+  printf '%s\n' "$found"
+
+  if [ "$do_fetch" -eq 1 ]; then
+    mkdir -p "$_media_dir"
+    local write_flags=(--write-subs)
+    [ "$allow_auto" -eq 1 ] && write_flags=(--write-subs --write-auto-subs)
+
+    _yt_run \
+      --skip-download \
+      "${write_flags[@]}" \
+      --sub-langs "$patterns" \
+      --sub-format srt \
+      --sleep-subtitles "$_media_sleep_subs" \
+      -o "$_yt_video_tpl" \
+      "$url" || true
+  fi
 }
 
 yt-mkv-pack() {
@@ -678,157 +782,18 @@ vid-swap-audio() {
         "vid-swap-audio [-h|--help] <видео> <аудио> [выход]" \
         "  видео       Исходное видео
   аудио       Новый аудиофайл (m4a/opus/mp3)
-  выход       Итоговый файл (по умолчанию: <имя>.audio.<ext>)
+  выход       Итоговый файл (по умолчанию: <имя>.muxed.mkv)
   -h, --help  Показать эту справку" \
-        "  vid-swap-audio video.mp4 audio_ru.m4a"
+        "  vid-swap-audio video.mp4 audio.m4a"
       return 0
       ;;
   esac
 
-  local vid="${1:-}" aud="${2:-}"
-  [ -f "$vid" ] && [ -f "$aud" ] || { echo "Формат: vid-swap-audio <видео> <аудио> [выход]" >&2; return 1; }
+  local video="${1:-}" audio="${2:-}"
+  [ -f "$video" ] && [ -f "$audio" ] || { echo "Формат: vid-swap-audio <видео> <аудио> [выход]" >&2; return 1; }
 
-  local ext="${vid##*.}"
-  local base="${vid%.*}"
-  local out="${3:-${base}.audio.${ext}}"
-  ffmpeg -hide_banner -loglevel error -i "$vid" -i "$aud" \
-    -map 0:v -map 1:a:0 -c:v copy -c:a copy "$out" && echo "Готово: $out"
-}
-
-vid-subs() {
-  case "${1:-}" in
-    -h|--help)
-      _help_render "vid-subs" \
-        "Упаковывает видео и 1-2 SRT-дорожки в MKV с тегами языков (eng/rus)." \
-        "vid-subs [-h|--help] <видео> <en.srt> [ru.srt] [выход.mkv]" \
-        "  видео       Исходное видео
-  en.srt      Английские субтитры
-  ru.srt      Опционально: русские субтитры
-  выход.mkv   Итоговый MKV (по умолчанию: <имя>.dual.mkv)
-  -h, --help  Показать эту справку" \
-        "  vid-subs game.mp4 game.en-orig.srt game.ru-orig.srt"
-      return 0
-      ;;
-  esac
-
-  local vid="${1:-}" en_sub="${2:-}" ru_sub="${3:-}"
-  [ -f "$vid" ] && [ -f "$en_sub" ] || { echo "Формат: vid-subs <видео> <en.srt> [ru.srt] [выход.mkv]" >&2; return 1; }
-
-  local base="${vid%.*}"
-  local out="${4:-${base}.dual.mkv}"
-  if [ -n "$ru_sub" ] && [ -f "$ru_sub" ]; then
-    ffmpeg -hide_banner -loglevel error \
-      -i "$vid" -i "$en_sub" -i "$ru_sub" \
-      -map 0:v -map 0:a? -map 1:s -map 2:s \
-      -c:v copy -c:a copy -c:s srt \
-      -metadata:s:s:0 language=eng -metadata:s:s:0 title="English" \
-      -metadata:s:s:1 language=rus -metadata:s:s:1 title="Russian" \
-      "$out"
-  else
-    ffmpeg -hide_banner -loglevel error \
-      -i "$vid" -i "$en_sub" \
-      -map 0:v -map 0:a? -map 1:s \
-      -c:v copy -c:a copy -c:s srt \
-      -metadata:s:s:0 language=eng -metadata:s:s:0 title="English" \
-      "$out"
-  fi && echo "Готово: $out"
-}
-
-vid-info() {
-  case "${1:-}" in
-    -h|--help)
-      _help_render "vid-info" \
-        "Показывает потоки, кодеки, разрешение и языки аудио/субтитров через ffprobe." \
-        "vid-info [-h|--help] <файл>" \
-        "  -h, --help  Показать эту справку" \
-        "  vid-info video.dual.mkv"
-      return 0
-      ;;
-  esac
-
-  local f="${1:-}"
-  [ -f "$f" ] || { echo "Файл не найден: $f" >&2; return 1; }
-  ffprobe -v error -show_entries stream=index,codec_type,codec_name,width,height:stream_tags=language,title "$f"
-}
-
-srt-text() {
-  case "${1:-}" in
-    -h|--help)
-      _help_render "srt-text" \
-        "Извлекает из SRT чистый текст без номеров строк и таймкодов." \
-        "srt-text [-h|--help] <файл.srt>" \
-        "  -h, --help  Показать эту справку" \
-        "  srt-text lecture.en-orig.srt"
-      return 0
-      ;;
-  esac
-
-  local f="${1:-}"
-  [ -f "$f" ] || { echo "Файл не найден: $f" >&2; return 1; }
-  sed -e 's/\r$//' "$f" | grep -vE '^[0-9]+$|-->|^$'
-}
-
-yt-clean() {
-  case "${1:-}" in
-    -h|--help)
-      _help_render "yt-clean" \
-        "Рекурсивно удаляет временные файлы загрузок (.f*, .part, .ytdl) в каталоге yt." \
-        "yt-clean [-h|--help]" \
-        "  -h, --help  Показать эту справку" \
-        "  yt-clean"
-      return 0
-      ;;
-  esac
-
-  find "$_media_dir" -type f \( -name '*.f[0-9]*' -o -name '*.part' -o -name '*.ytdl' \) -delete
-  _media_log "Временные файлы в $_media_dir очищены"
-}
-
-yt-dl-subs() {
-  case "${1:-}" in
-    -h|--help)
-      _help_render "yt-dl-subs" \
-        "Скачивает видео, субтитры в SRT (orig -> авто по недостающим языкам) и собирает MKV с обложкой." \
-        "yt-dl-subs [-h|--help] [высота] <URL> [langs] [--no-mkv]" \
-        "  высота      Потолок разрешения (по умолчанию: 1080)
-  URL         Ссылка на видео
-  langs       Языки (по умолчанию: es,ru; sp -> es)
-  --no-mkv    Оставить отдельный MP4 и SRT без упаковки в MKV
-  -h, --help  Показать эту справку" \
-        "  yt-dl-subs https://youtu.be/TA_SWxyxDjM sp,ru
-  yt-dl-subs 720 https://youtu.be/TA_SWxyxDjM en,ru --no-mkv"
-      return 0
-      ;;
-  esac
-
-  local height="1080"
-  local url=""
-  local langs="es,ru"
-  local make_mkv=1
-
-  local arg
-  for arg in "$@"; do
-    case "$arg" in
-      --no-mkv) make_mkv=0 ;;
-      http://*|https://*) url="$arg" ;;
-      [0-9][0-9][0-9]|[0-9][0-9][0-9][0-9]) height="$arg" ;;
-      *) [ -n "$url" ] && langs="$arg" ;;
-    esac
-  done
-
-  [ -z "$url" ] && { echo "Укажи URL (yt-dl-subs -h для справки)" >&2; return 1; }
-
-  yt-video "$height" "$url" || _media_log "WARN: ошибка загрузки видео, пробую собрать MKV из того, что есть"
-
-  local lang
-  local -a l_parts=()
-  IFS=',' read -r -a l_parts <<< "$(_yt_norm_langs "$langs")"
-  for lang in "${l_parts[@]}"; do
-    yt-sub-one "$url" "$lang" 6
-    sleep 2
-  done
-
-  [ "$make_mkv" -eq 0 ] && return 0
-  yt-mkv-pack "$url" "$langs" || true
+  local base="${video%.*}"
+  local out="${3:-${base}.muxed.mkv}"
+  ffmpeg -hide_banner -loglevel error -i "$video" -i "$audio" -map 0:v -map 1:a -c:v copy -c:a copy "$out" && echo "Готово: $out"
 }
 
