@@ -26,6 +26,8 @@ return {
         delay = 300,
         icons = { mappings = true },
         spec = {
+          { "<leader>?", desc = "Local Keymaps (which-key)", icon = { icon = vim.fn.nr2char(0xf02d6), color = "cyan" } },
+          { "<leader>e", desc = "Toggle file tree",      icon = { icon = vim.fn.nr2char(0xf024b), color = "blue" } },
           { "g",          group = "goto / lsp",          icon = { icon = vim.fn.nr2char(0xf0318), color = "blue" } },
           { "<leader>d",  group = "debug / diagnostics", icon = { icon = vim.fn.nr2char(0xf00e4), color = "red" } },
           { "<leader>f",  group = "buffer",              icon = { icon = vim.fn.nr2char(0xf0214), color = "green" } },
@@ -45,7 +47,6 @@ return {
           "<leader>?",
           function() require("which-key").show({ global = false }) end,
           desc = "Buffer Local Keymaps (which-key)",
-          icon = { icon = vim.fn.nr2char(0xf02d6), color = "cyan" },
         },
       },
     },
@@ -70,12 +71,7 @@ return {
     "nvim-tree/nvim-tree.lua",
     dependencies = { "echasnovski/mini.icons" },
     keys = {
-      {
-        "<leader>e",
-        "<cmd>NvimTreeToggle<cr>",
-        desc = "Toggle file tree",
-        icon = { icon = vim.fn.nr2char(0xf024b), color = "blue" },
-      },
+      { "<leader>e", "<cmd>NvimTreeToggle<cr>", desc = "Toggle file tree" },
     },
     opts = {
       sync_root_with_cwd = true,
