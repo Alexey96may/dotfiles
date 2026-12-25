@@ -39,7 +39,7 @@ return {
           { "<leader>rr", desc = "LSP Rename",           icon = { icon = vim.fn.nr2char(0xf02bf), color = "blue" } },
           { "<leader>tw", group = "test watch",          icon = { icon = vim.fn.nr2char(0xf0453), color = "yellow" } },
           { "<leader>z",  group = "translate",           icon = { icon = vim.fn.nr2char(0xf05ca), color = "purple" } },
-          { "<leader>l",  desc = "linter: run manually", icon = { icon = vim.fn.nr2char(0xf02a9), color = "orange" } },
+          { "<leader>l",  desc = "Linter", icon = { icon = vim.fn.nr2char(0xf02a9), color = "orange" } },
         },
       },
       keys = {
