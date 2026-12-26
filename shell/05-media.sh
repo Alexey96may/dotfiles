@@ -21,6 +21,11 @@ _media_log() {
   fi
 }
 
+_yt_fmt_height() {
+  local height="${1:-1080}"
+  printf 'bv*[height<=%s][vcodec^=avc1]+ba[ext=m4a]/bv*[height<=%s]+ba/b[height<=%s]' "$height" "$height" "$height"
+}
+
 _yt_run() {
   local -a proxy_args=()
   [ -n "$_media_proxy" ] && proxy_args=(--proxy "$_media_proxy")
@@ -305,7 +310,7 @@ yt-video() {
 
   _media_log "VIDEO-ONLY (${height}p): $url"
   _yt_run \
-    -f "bv*[height<=${height}][vcodec^=avc1]+ba[ext=m4a]/b[ext=mp4]" \
+    -f "$(_yt_fmt_height "$height")" \
     --merge-output-format mp4 \
     "${thumb_args[@]}" \
     -o "$_yt_video_tpl" \
@@ -556,7 +561,7 @@ yt-dl() {
       thumb_args=(--write-thumbnail --convert-thumbnails jpg)
     fi
     _yt_run \
-      -f "bv*[height<=${mode}][vcodec^=avc1]+ba[ext=m4a]/b[ext=mp4]" \
+      -f "$(_yt_fmt_height "$mode")" \
       --merge-output-format mp4 \
       "${thumb_args[@]}" \
       -o "$_yt_video_tpl" \
@@ -692,7 +697,7 @@ yt-pl() {
 
   if ! _yt_run \
     "${extra_args[@]}" \
-    -f "bv*[height<=${height}][vcodec^=avc1]+ba[ext=m4a]/b[ext=mp4]" \
+    -f "$(_yt_fmt_height "$height")" \
     --merge-output-format mp4 \
     -o "$_yt_pl_tpl" \
     "$url"; then
@@ -796,4 +801,3 @@ vid-swap-audio() {
   local out="${3:-${base}.muxed.mkv}"
   ffmpeg -hide_banner -loglevel error -i "$video" -i "$audio" -map 0:v -map 1:a -c:v copy -c:a copy "$out" && echo "Готово: $out"
 }
-
