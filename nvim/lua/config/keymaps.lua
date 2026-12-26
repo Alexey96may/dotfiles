@@ -65,3 +65,10 @@ vim.keymap.set("n", "<leader>o", function()
 end, { desc = "Open terminal" })
 
 vim.keymap.set("t", "<C-q>", [[<C-\><C-n>]], { desc = "Terminal normal mode" })
+
+local map_opts = { remap = true, silent = true }
+
+vim.keymap.set("n", "<C-/>", "gcc", vim.tbl_extend("force", map_opts, { desc = "Toggle comment line" }))
+vim.keymap.set("x", "<C-/>", "gc",  vim.tbl_extend("force", map_opts, { desc = "Toggle comment selection" }))
+vim.keymap.set("n", "<C-_>", "gcc", vim.tbl_extend("force", map_opts, { desc = "Toggle comment line" }))
+vim.keymap.set("x", "<C-_>", "gc",  vim.tbl_extend("force", map_opts, { desc = "Toggle comment selection" }))
